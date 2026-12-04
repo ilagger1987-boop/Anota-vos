@@ -168,3 +168,9 @@ body.solo #btn-bell, body.solo #who, body.solo .te-btn, body.solo #menu-profile 
 .stepper.count b { font-size: 2.2rem; min-width: 44px; }
 .name-btn { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
 .card h3 small.muted { font-size: .55em; text-transform: none; letter-spacing: 0; font-weight: 400; }
+/* "Otro juego…": lista desplegable debajo de los botones */
+.game-more { margin-top: 10px; }
+.game-more select { appearance: none; -webkit-appearance: none; padding-right: 38px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--bright) 50%), linear-gradient(135deg, var(--bright) 50%, transparent 50%);
+  background-position: calc(100% - 20px) 50%, calc(100% - 14px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+.game-more.on select { border-color: var(--accent); color: var(--bright); }

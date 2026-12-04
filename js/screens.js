@@ -93,6 +93,8 @@ function renderHistory() {
 /* ---------------- Armar la partida ---------------- */
 // Juegos que se pueden jugar en parejas (además del truco, que siempre es por equipos)
 const PAIR_GAMES = ['burako', 'canasta'];
+// Los más jugados: aparecen como botones. Los demás van en la lista "Otro juego…".
+const COMMON_GAMES = ['truco', 'chinchon', 'generala', 'uno'];
 const SETUP = {};
 const openMatchesFor = (nightId) => matchesList().filter((m) => m.night && m.night.id === nightId && m.status === 'playing');
 
@@ -150,8 +152,11 @@ function drawSetup() {
   const y = window.scrollY; const first = SETUP.firstDraw; SETUP.firstDraw = false;
   const night = SETUP.night; const mode = modeOf(SETUP.game); const M = MODES[mode];
   const groups = [['mesa', 'De la mesa'], ['tribuna', 'De la tribuna'], ['grupo', 'Ya jugaron'], ['libre', 'Escritos a mano']];
-  const ids = [...INITIAL_GAMES, ...GAMES.map((g) => g.id).filter((id) => !INITIAL_GAMES.includes(id))];
+  // los de siempre como botones; el resto en una lista, en orden alfabético
+  const ids = [...COMMON_GAMES];
   if (night) night.games.forEach((g) => { if (!ids.includes(g)) ids.unshift(g); });
+  const others = GAMES.map((g) => g.id).filter((id) => !ids.includes(id))
+    .sort((a, b) => gameName(a).replace(/^[¡!]/, '').localeCompare(gameName(b).replace(/^[¡!]/, ''), 'es', { sensitivity: 'base' }));
   const tribuna = SETUP.pool.filter((p) => p.from === 'tribuna');
   const open = night ? openMatchesFor(night.id) : [];
   const size = teamSize(); const teams = usesTeams();
@@ -172,9 +177,11 @@ function drawSetup() {
       <div class="card">
         ${SETUP.showGames ? `
           <h3>¿Qué se juega?</h3>
-          <div class="kind-tabs">${[['', 'Todos'], ['mesa', 'De mesa'], ['cartas', 'De cartas']].map(([k, l]) => `<button type="button" class="${SETUP.kind === k ? 'on' : ''}" data-kind="${k}">${l}</button>`).join('')}</div>
-          <div class="game-chips">${ids.filter((id) => !SETUP.kind || gameKind(id) === SETUP.kind || id === SETUP.game)
-            .map((id) => `<button type="button" class="game-chip ${SETUP.game === id ? 'on' : ''}" data-game="${esc(id)}">${esc(gameName(id))}</button>`).join('')}</div>`
+          <div class="game-chips">${ids.map((id) => `<button type="button" class="game-chip ${SETUP.game === id ? 'on' : ''}" data-game="${esc(id)}">${esc(gameName(id))}</button>`).join('')}</div>
+          <label class="form game-more ${others.includes(SETUP.game) ? 'on' : ''}"><select id="game-other" aria-label="Otro juego">
+            <option value="">Otro juego…</option>
+            ${others.map((id) => `<option value="${esc(id)}" ${SETUP.game === id ? 'selected' : ''}>${esc(gameName(id))}</option>`).join('')}
+          </select></label>`
         : `<div class="game-fixed"><span>Se juega <b>${esc(gameName(SETUP.game))}</b>${night ? ' · de la juntada' : ''}</span>
             <button type="button" class="link-btn" data-act="change-game">Cambiar</button></div>`}
         ${PAIR_GAMES.includes(SETUP.game) ? `<div class="seg two-opt">${[[0, 'Cada uno'], [1, 'En parejas (2 vs 2)']].map(([v, l]) => `<label><input type="radio" name="pairs" value="${v}" ${Number(SETUP.pairs) === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>` : ''}
@@ -215,7 +222,8 @@ function drawSetup() {
     </section>`;
 
   const on = (sel, fn) => $$(sel).forEach((b) => b.addEventListener('click', fn));
-  on('[data-kind]', (e) => { SETUP.kind = e.currentTarget.dataset.kind; drawSetup(); });
+  const other = $('#game-other');
+  if (other) other.addEventListener('change', () => { if (!other.value) return; SETUP.game = other.value; resetConfig(); drawSetup(); });
   on('[data-game]', (e) => { SETUP.game = e.currentTarget.dataset.game; resetConfig(); drawSetup(); });
   on('[data-act="change-game"]', () => { SETUP.showGames = true; drawSetup(); });
   on('[data-p]', (e) => {
