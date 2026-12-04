@@ -73,5 +73,12 @@ function saveResultToNight(m, remove = false) {
 /* ---------- Jugadores ---------- */
 const pname = (m, i) => (m.players[i] || {}).name || '¿?';
 const activeSlots = (m) => m.players.map((p, i) => i).filter((i) => !m.players[i].left);
-const teamNames = (m, t) => (m.teams[t] || []).map((i) => pname(m, i)).join(' · ');
+// los lugares sin nombre ("Nosotros 1", anon) no se muestran debajo de Nosotros / Ellos
+const teamNames = (m, t) => (m.teams[t] || []).filter((i) => !(m.players[i] || {}).anon).map((i) => pname(m, i)).join(' · ');
+// "Jugador 1", "Jugador 2"… sin repetir un nombre que ya está en la partida
+function anonNames(prefix, n, taken = []) {
+  const out = []; let k = 1;
+  while (out.length < n) { const name = `${prefix} ${k++}`; if (!taken.includes(name)) out.push(name); }
+  return out;
+}
 function shuffle(arr) { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }

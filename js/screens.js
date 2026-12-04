@@ -120,7 +120,7 @@ function renderSetup(route) {
     USERS.list.forEach((u) => add(u.id, u.name, 'grupo', false));
     const fixed = night ? (night.chosen || (night.games.length === 1 ? night.games[0] : null)) : null;
     Object.assign(SETUP, { key, night, pool, game: fixed || (night ? night.games[0] : 'truco'), fixedGame: Boolean(fixed), showGames: !fixed,
-      kind: '', teams: { a: [], b: [] }, size: 0, pairs: false, config: {}, firstDraw: true });
+      kind: '', teams: { a: [], b: [] }, size: 0, count: 0, pairs: false, config: {}, firstDraw: true });
     resetConfig();
   }
   drawSetup();
@@ -129,9 +129,12 @@ function resetConfig() {
   const mode = modeOf(SETUP.game); SETUP.config = {};
   MODES[mode].config.forEach((c) => { SETUP.config[c.key] = c.def; });
   if (mode === 'suma' && SUMA_TARGET[SETUP.game]) SETUP.config.target = SUMA_TARGET[SETUP.game];
-  SETUP.teams = { a: [], b: [] }; SETUP.pairs = PAIR_GAMES.includes(SETUP.game) && SETUP.pairs;
+  SETUP.teams = { a: [], b: [] }; SETUP.pairs = PAIR_GAMES.includes(SETUP.game) && SETUP.pairs; SETUP.count = 0;
 }
 const selected = () => SETUP.pool.filter((p) => p.on);
+// Cuántos juegan: lo que se elige con − / +, nunca menos que los nombres marcados. Los nombres son opcionales.
+const minPlayers = () => Math.max(2, (gameById(SETUP.game) || {}).min || 2);
+const playerCount = () => Math.max(SETUP.count || minPlayers(), selected().length);
 const usesTeams = () => modeOf(SETUP.game) === 'truco' || (PAIR_GAMES.includes(SETUP.game) && SETUP.pairs);
 // jugadores por equipo
 function teamSize() {
@@ -155,7 +158,7 @@ function drawSetup() {
   if (!SETUP.active) SETUP.active = 'a';
   const teamBox = (t, label) => `<div class="team ${SETUP.teams[t].length >= size ? 'full' : ''} ${SETUP.active === t ? 'active' : ''}" data-team="${t}" role="button" aria-pressed="${SETUP.active === t}">
       <p class="field-title">${SETUP.active === t ? star() + ' ' : ''}${label} <small>${SETUP.teams[t].length}/${size}</small></p>
-      ${SETUP.teams[t].map((name) => `<button type="button" class="game-chip on" data-tm="${t}" data-name="${esc(name)}">${esc(name)}</button>`).join('') || `<p class="muted small">${SETUP.active === t ? 'Tocá nombres de abajo' : 'Tocá acá para elegirlo'}</p>`}
+      ${SETUP.teams[t].map((name) => `<button type="button" class="game-chip on" data-tm="${t}" data-name="${esc(name)}">${esc(name)}</button>`).join('') || `<p class="muted small">${!selected().length ? 'Sin nombres' : SETUP.active === t ? 'Tocá nombres de abajo' : 'Tocá acá para elegirlo'}</p>`}
     </div>`;
 
   $('#app').innerHTML = `
@@ -182,19 +185,26 @@ function drawSetup() {
         <h3>Equipos</h3>
         ${mode === 'truco' ? `<div class="seg">${[1, 2, 3].map((n) => `<label><input type="radio" name="tsize" value="${n}" ${size === n ? 'checked' : ''}><span>${n} vs ${n}</span></label>`).join('')}</div>` : ''}
         <div class="teams">${teamBox('a', mode === 'truco' ? 'Nosotros' : 'Pareja 1')}${teamBox('b', mode === 'truco' ? 'Ellos' : 'Pareja 2')}</div>
-        <div class="row-btns mt"><button type="button" class="btn ghost sm" data-act="draw">🎲 Sortear${tribuna.some((p) => p.on) ? ' (con la tribuna)' : ''}</button>
+        ${selected().length ? `<div class="row-btns mt"><button type="button" class="btn ghost sm" data-act="draw">🎲 Sortear${tribuna.some((p) => p.on) ? ' (con la tribuna)' : ''}</button>
           <button type="button" class="btn text sm" data-act="clear-teams">Vaciar</button></div>
-        <p class="hint">Tocá un equipo para elegirlo (queda marcado con la estrella) y después los nombres de abajo: van a ese equipo. Tocá un nombre de un equipo para sacarlo. O sorteá.</p>
+        <p class="hint">Tocá un equipo para elegirlo (queda marcado con la estrella) y después los nombres de abajo: van a ese equipo. Tocá un nombre de un equipo para sacarlo. O sorteá.</p>` : ''}
         ${unassigned().length ? `<p class="field-title">Sin equipo</p><div class="game-chips">${unassigned().map((n) => `<button type="button" class="game-chip" data-assign="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''}
       </div>` : ''}
 
+      ${teams ? '' : `<div class="card">
+        <h3>¿Cuántos juegan?</h3>
+        <div class="stepper count"><button type="button" data-cnt="-1" aria-label="Uno menos" ${playerCount() <= Math.max(2, selected().length) ? 'disabled' : ''}>−</button><b>${playerCount()}</b><button type="button" data-cnt="1" aria-label="Uno más" ${playerCount() >= 12 ? 'disabled' : ''}>+</button></div>
+        ${gameFitNote(SETUP.game, playerCount()) ? `<p class="hint">${esc(gameFitNote(SETUP.game, playerCount()))}</p>` : ''}
+      </div>`}
+
       <div class="card">
-        <h3>¿Quiénes ${teams ? 'pueden jugar' : 'juegan'}?</h3>
+        <h3>${teams ? '¿Quiénes juegan?' : 'Nombres'} <small class="muted">(opcional)</small></h3>
+        <p class="hint">${teams ? 'Si no elegís nombres, se juega Nosotros contra Ellos.' : 'Si no ponés nombres, quedan Jugador 1, Jugador 2… Los podés cambiar en el tablero.'}</p>
         ${groups.map(([k, l]) => { const list = SETUP.pool.map((p, i) => [p, i]).filter(([p]) => p.from === k); return list.length ? `
           <p class="field-title">${l}${k === 'tribuna' ? ` <button type="button" class="link-btn" data-act="trib-all">${tribuna.every((p) => p.on) ? 'sacar a todos' : 'sumar a todos'}</button>` : ''}</p>
           <div class="game-chips">${list.map(([p, i]) => `<button type="button" class="game-chip ${p.on ? 'on' : ''}" data-p="${i}">${esc(p.name)}</button>`).join('')}</div>` : ''; }).join('')}
         <div class="inline-form game-add"><input id="p-other" maxlength="24" placeholder="Otro nombre"><button type="button" class="btn ghost sm" id="p-add">Sumar</button></div>
-        <p class="hint">${selected().length} ${selected().length === 1 ? 'persona' : 'personas'}</p>
+        ${selected().length ? `<p class="hint">${selected().length} con nombre${!teams && playerCount() > selected().length ? ` · ${playerCount() - selected().length} sin nombre` : ''}</p>` : ''}
       </div>
 
       ${M.config.length ? `<div class="card"><h3>Reglas</h3>${M.config.map((c) => c.type === 'seg'
@@ -216,6 +226,7 @@ function drawSetup() {
   const addOther = () => { const name = cleanName($('#p-other').value); if (!name) return; const ex = SETUP.pool.find((p) => p.name.toLowerCase() === name.toLowerCase()); if (ex) ex.on = true; else SETUP.pool.push({ userId: null, name, from: 'libre', on: true }); $('#p-other').value = ''; drawSetup(); };
   $('#p-add').addEventListener('click', addOther);
   $('#p-other').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addOther(); } });
+  on('[data-cnt]', (e) => { SETUP.count = Math.min(12, Math.max(2, selected().length, playerCount() + Number(e.currentTarget.dataset.cnt))); drawSetup(); });
   on('[data-act="trib-all"]', () => { const all = tribuna.every((p) => p.on); tribuna.forEach((p) => { p.on = !all; }); drawSetup(); });
   $$('[name=tsize]').forEach((r) => r.addEventListener('change', () => { SETUP.size = Number(r.value); trimTeams(); drawSetup(); }));
   $$('[name=pairs]').forEach((r) => r.addEventListener('change', () => { SETUP.pairs = r.value === '1'; SETUP.teams = { a: [], b: [] }; drawSetup(); }));
@@ -253,28 +264,34 @@ function startMatch() {
   const uid = (name) => (SETUP.pool.find((p) => p.name === name) || {}).userId || null;
   if (usesTeams()) {
     const s = teamSize();
-    if (!SETUP.teams.a.length && !SETUP.teams.b.length) {
-      // sin armar: en el orden de la lista
+    const tm = { a: [...SETUP.teams.a], b: [...SETUP.teams.b] };
+    if (!tm.a.length && !tm.b.length) {
+      // sin armar: los nombres marcados en el orden de la lista (si hay)
       const names = selected().map((p) => p.name);
-      if (names.length < s * 2) { showToast(`Para ${s} vs ${s} hacen falta ${s * 2}`); return; }
-      SETUP.teams = { a: names.slice(0, s), b: names.slice(s, s * 2) };
+      tm.a = names.slice(0, s); tm.b = names.slice(s, s * 2);
     }
-    if (SETUP.teams.a.length !== s || SETUP.teams.b.length !== s) { showToast(`Cada equipo tiene que tener ${s}`); return; }
     if (mode === 'truco') {
-      const all = [...SETUP.teams.a, ...SETUP.teams.b];
-      players = all.map((name) => ({ name, userId: uid(name) }));
-      teams = { a: SETUP.teams.a.map((n) => all.indexOf(n)), b: SETUP.teams.b.map((n) => all.indexOf(n)) };
+      // los lugares que faltan quedan sin nombre: "Nosotros 1", "Ellos 2"… (se cambian en el tablero)
+      const slotsOf = (t, label) => [...tm[t].slice(0, s).map((name) => ({ name, userId: uid(name) })),
+        ...anonNames(label, s - Math.min(s, tm[t].length), [...tm.a, ...tm.b])
+          .map((name) => ({ name: s === 1 ? label : name, userId: null, anon: true }))];
+      const a = slotsOf('a', 'Nosotros'); const b = slotsOf('b', 'Ellos');
+      players = [...a, ...b];
+      teams = { a: a.map((p, i) => i), b: b.map((p, i) => a.length + i) };
     } else {
       // en parejas: cada pareja es un lugar de la tabla
-      players = ['a', 'b'].map((t) => ({ name: SETUP.teams[t].join(' y '), members: [...SETUP.teams[t]], userId: null }));
+      players = ['a', 'b'].map((t, k) => (tm[t].length
+        ? { name: tm[t].join(' y '), members: [...tm[t]], userId: null }
+        : { name: `Pareja ${k + 1}`, userId: null, anon: true }));
     }
   } else {
     players = selected().map((p) => ({ name: p.name, userId: p.userId || null }));
-    if (players.length < 2 && mode !== 'ganador') { showToast('Elegí al menos 2 jugadores'); return; }
+    const taken = players.map((p) => p.name);
+    anonNames('Jugador', playerCount() - players.length, taken).forEach((name) => players.push({ name, userId: null, anon: true }));
   }
   const n = SETUP.night; const mesa = mesaNumber(); // antes de crearla, si no se cuenta a sí misma
   SETUP.active = 'a';
-  const m = newMatch({ game: SETUP.game, mode, players, teams, config: { ...SETUP.config },
+  const m = newMatch({ game: SETUP.game, mode, players, teams, config: { ...SETUP.config, pairs: usesTeams() && mode !== 'truco' },
     night: n ? { app: n._app, id: n.id, title: n.title } : null });
   m.mesa = mesa; putMatch(m);
   SETUP.key = null;
@@ -307,6 +324,7 @@ function renderMatch(route) {
   const act = (n, fn) => { const b = $(`[data-act="${n}"]`); if (b) b.addEventListener('click', fn); };
   act('undo', () => { if (undo(m)) afterChange(m); });
   act('players', () => playersSheet(m));
+  $$('[data-name-slot]').forEach((el) => el.addEventListener('click', () => renameSlot(m, Number(el.dataset.nameSlot))));
   act('rematch', () => {
     const r = newMatch({ game: m.game, mode: m.mode, players: m.players.filter((p) => !p.left).map((p) => ({ ...p })),
       teams: m.teams ? { a: [...m.teams.a], b: [...m.teams.b] } : null, config: { ...m.config }, night: m.night });
@@ -322,21 +340,46 @@ function playersSheet(m) {
   const slotRow = (i) => {
     const p = m.players[i]; const team = m.teams ? (m.teams.a.includes(i) ? 'Nosotros' : 'Ellos') : '';
     return `<div class="slot ${p.left ? 'left' : ''}"><span>${esc(p.name)}${team ? ` <small>${team}</small>` : ''}${p.left ? ' <small>(salió)</small>' : ''}</span>
+      <button class="chip-btn" data-rename="${i}">Nombre</button>
       ${p.left ? `<button class="chip-btn" data-back="${i}">Vuelve</button>` : `<button class="chip-btn" data-swap="${i}">Cede el lugar</button>
       ${M.canAdd && activeSlots(m).length > 2 ? `<button class="chip-btn" data-out="${i}">Sale</button>` : ''}`}</div>`;
   };
   openSheet(`<h3 class="h-sub">Jugadores</h3>
-    <p class="hint">"Cede el lugar": entra otro y sigue con los mismos puntos.${M.canAdd ? ' También podés sumar a alguien o sacarlo.' : ''}</p>
+    <p class="hint">"Nombre": le cambiás el nombre a ese lugar. "Cede el lugar": entra otro y sigue con los mismos puntos.${M.canAdd ? ' También podés sumar a alguien o sacarlo.' : ''}</p>
     <div class="slots">${m.players.map((p, i) => slotRow(i)).join('')}</div>
     ${M.canAdd ? '<button class="btn ghost block mt" data-add-player>+ Sumar jugador</button>' : ''}`, (p) => {
     $$('[data-swap]', p).forEach((b) => b.addEventListener('click', () => pickPerson(m, `¿Quién entra por ${pname(m, b.dataset.swap)}?`, (who) => {
       commit(m, (x) => { x.players[b.dataset.swap] = { ...who, left: false }; }); afterChange(m);
     })));
+    $$('[data-rename]', p).forEach((b) => b.addEventListener('click', () => renameSlot(m, Number(b.dataset.rename))));
     $$('[data-out]', p).forEach((b) => b.addEventListener('click', () => { closeSheet(); commit(m, (x) => { x.players[b.dataset.out].left = true; }); afterChange(m); }));
     $$('[data-back]', p).forEach((b) => b.addEventListener('click', () => { closeSheet(); commit(m, (x) => { x.players[b.dataset.back].left = false; }); afterChange(m); }));
     const ab = $('[data-add-player]', p); if (ab) ab.addEventListener('click', () => pickPerson(m, '¿Quién se suma?', (who) => {
       commit(m, (x) => { x.players.push({ ...who, left: false }); if (M.addPlayer) M.addPlayer(x, x.players.length - 1); }); afterChange(m);
     }));
+  });
+}
+// Cambiar el nombre de un lugar (mantiene los puntos). Vacío = vuelve a no tener nombre.
+function renameSlot(m, i) {
+  const p = m.players[i]; const team = m.teams ? (m.teams.a.includes(i) ? 'a' : 'b') : null;
+  openSheet(`<h3 class="h-sub">Nombre</h3>
+    <form id="rn-form" class="inline-form game-add"><input id="rn-name" maxlength="24" value="${p.anon ? '' : esc(p.name)}" placeholder="${esc(p.name)}" autocomplete="off"><button class="btn sm">Listo</button></form>`, (sh) => {
+    const inp = $('#rn-name', sh); setTimeout(() => inp.focus(), 50);
+    $('#rn-form', sh).addEventListener('submit', (e) => {
+      e.preventDefault(); const name = cleanName(inp.value); closeSheet();
+      if (name && m.players.some((x, k) => k !== i && !x.left && x.name.toLowerCase() === name.toLowerCase())) { showToast('Ese nombre ya está en la partida'); return; }
+      commit(m, (x) => {
+        const slot = x.players[i];
+        if (name) { slot.name = name; slot.anon = false; delete slot.members; slot.userId = null; }
+        else if (!slot.anon) {
+          // sin nombre otra vez
+          const label = team ? (team === 'a' ? 'Nosotros' : 'Ellos') : (x.config.pairs ? 'Pareja' : 'Jugador');
+          const size = team ? x.teams[team].length : 0;
+          slot.name = team && size === 1 ? label : anonNames(label, 1, x.players.map((q) => q.name))[0]; slot.anon = true; delete slot.members;
+        }
+      });
+      afterChange(m);
+    });
   });
 }
 // Elegir una persona: de la juntada / del grupo, o escribir el nombre

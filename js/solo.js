@@ -9,7 +9,7 @@ function usersWatch() {
   let ms = []; try { const raw = JSON.parse(localStorage.getItem('av_matches') || '{}'); ms = Array.isArray(raw) ? raw : Object.values(raw || {}); } catch {}
   const seen = new Map();
   ms.slice().sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0))
-    .forEach((m) => (m.players || []).forEach((p) => (p.members || [p.name]).forEach((n) => { if (n && !seen.has(n.toLowerCase())) seen.set(n.toLowerCase(), n); })));
+    .forEach((m) => (m.players || []).filter((p) => !p.anon).forEach((p) => (p.members || [p.name]).forEach((n) => { if (n && !seen.has(n.toLowerCase())) seen.set(n.toLowerCase(), n); })));
   USERS.list = [...seen.values()].map((name) => ({ id: 'n:' + name, name, setups: {} }));
   USERS.listeners.forEach((fn) => fn(USERS.list));
 }

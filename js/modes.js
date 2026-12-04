@@ -5,7 +5,9 @@
 
 const sumBy = (rounds, i) => rounds.reduce((t, r) => t + (Number(r[i]) || 0), 0);
 const numInput = (name, val = '') => `<input class="num" type="number" inputmode="numeric" name="${name}" value="${val}" placeholder="0">`;
-const playerHead = (m, i, extra = '') => `<th class="${m.players[i].left ? 'left' : ''}">${esc(pname(m, i))}${extra}</th>`;
+// tocar un nombre en el tablero → cambiarle el nombre
+const nameBtn = (m, i) => `<button type="button" class="name-btn" data-name-slot="${i}">${esc(pname(m, i))}</button>`;
+const playerHead = (m, i, extra = '') => `<th class="${m.players[i].left ? 'left' : ''}">${nameBtn(m, i)}${extra}</th>`;
 
 /* ================= TRUCO: nosotros / ellos con fósforos ================= */
 // Un fósforo: palito con cabeza. Grupos de 5: los 4 lados de un cuadrado y el quinto cruzado.
@@ -69,7 +71,7 @@ MODES.truco = {
   },
   outcome(m) {
     const T = m.config.target || 30;
-    for (const t of ['a', 'b']) if (m.data[t] >= T) return { winner: `${t === 'a' ? 'Nosotros' : 'Ellos'}: ${teamNames(m, t)}`, score: `${m.data.a} a ${m.data.b}` };
+    for (const t of ['a', 'b']) if (m.data[t] >= T) { const names = teamNames(m, t); return { winner: `${t === 'a' ? 'Nosotros' : 'Ellos'}${names ? ': ' + names : ''}`, score: `${m.data.a} a ${m.data.b}` }; }
     return null;
   }
 };
@@ -307,7 +309,7 @@ MODES.chancho = {
   render(m) {
     return `<div class="chancho">${activeSlots(m).map((i) => {
       const n = this.n(m, i); const out = n >= CHANCHO.length;
-      return `<div class="ch-row ${out ? 'out' : ''}"><span class="ch-name">${esc(pname(m, i))}</span>
+      return `<div class="ch-row ${out ? 'out' : ''}"><span class="ch-name">${nameBtn(m, i)}</span>
         <span class="ch-letters">${CHANCHO.split('').map((l, k) => `<i class="${k < n ? 'on' : ''}">${l}</i>`).join('')}</span>
         ${!out && m.status === 'playing' ? `<button class="chip-btn" data-lost="${i}">Perdió</button>` : out ? '<small>Chancho</small>' : ''}</div>`;
     }).join('')}</div><p class="hint center">El que pierde la mano suma una letra. Con CHANCHO completo queda afuera.</p>`;
